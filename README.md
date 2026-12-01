@@ -9,7 +9,7 @@ A Muse skill and pipeline for producing vertical (9:16) animated map explainer S
 - Turns one original story topic into a 40–60 second vertical map video (1080×1920).
 - Flies a camera over a real satellite map so the framing changes with every narration line — the script is written as a journey through named places.
 - Fills the subject country inside its exact border and cover-fits its flag to the whole shape, landing on the exact spoken word.
-- Keeps a large cartoon character beside the spoken place, travelling with the route and the speech.
+- Adds topic element icons only at their spoken beats — big, clear, and gone after 2–3 seconds — so every spoken event visibly happens on the map.
 - Times captions word by word and verifies sync on the exact spoken-word frame before delivery.
 - Runs a full-timeline QA pass: border probe, motion-density check, caption-strip check, loudness check.
 
@@ -28,7 +28,7 @@ topic to finished Short. In short:
 1. Fetch satellite tiles for your region and stitch them:
    `python3 src/stitch_tiles.py --zoom 4 --out data/world-z4.jpg`
 2. Copy `src/scene-template.html`, fill in its `CFG` block (camera keys,
-   boundary polygons, fills, route, labels, character keyframes — see
+   boundary polygons, fills, route, labels, element and counter cues — see
    `examples/scene-config.example.json` for the data shape). The template
    exposes `window.__ready` and `window.__render(t)`.
 3. Render frames with the driver:
@@ -45,7 +45,8 @@ topic to finished Short. In short:
 - `WORKFLOW.md` — the full step-by-step production workflow, including QA.
 - `src/scene-template.html` — generic canvas scene: eased travelling camera
   with micro-drift, country/flag fills clipped to exact borders, route
-  drawing, spoken-window labels, character keyframes, cue hooks.
+  drawing with travelling route markers, spoken-window labels, element and
+  counter cue hooks.
 - `src/stitch_tiles.py` — fetches and stitches satellite tiles at build time.
 - `src/render_driver.py` — renders scene frames with Playwright/Chromium.
 - `src/make_captions.py` — builds the word-by-word caption filter

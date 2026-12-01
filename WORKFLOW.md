@@ -56,7 +56,7 @@ come from their own sources, under their own licences:
 1. Run faster-whisper over the joined narration to get word-level timestamps
    (`words.json`: each word with start, end, and line index).
 2. From `words.json`, build the cue list: every visual event (fill, label,
-   counter, route arrival, character move) is keyed to the **start time of
+   counter, route arrival, element appearance) is keyed to the **start time of
    its spoken word**. Nothing appears before or after its word.
 
 ## 4. Map data
@@ -87,13 +87,17 @@ come from their own sources, under their own licences:
    - `fills` — which country fills/flag-fills at which cue time;
    - `route` — ordered waypoints the route line draws through;
    - `labels` — place labels with their spoken windows (2–3 s each);
-   - `hero` — character keyframes `[time, lon, lat, pose]`.
+   - `elements` — topic element icons `{icon, lon, lat, t0, t1}` shown only
+     at their spoken beats (2–3 s each, then gone);
+   - `counters` — rolling counters `{label, from, to, t0, t1, lon, lat}`
+     counting while their number is spoken.
 2. Camera behaviour is built into the template: eased reframes between keys,
    a slow push-in during holds, and a constant micro-drift (span × 0.012) so
    the frame never sits still. Keep spans wide enough that elements never
    crowd; clamp the view inside the world stitch so no empty bands appear.
-3. The character stands **beside** each flag fill (over sea or adjacent land),
-   travels with the route, and arrives at each spoken place on its word.
+3. Elements appear **beside** the spoken place (never covering a flag fill),
+   big and clear, spread out with no clutter, and leave after 2–3 seconds;
+   route markers keep travelling while the route beat plays.
 4. One text element at a time; plain white text, no boxes, no glow. Labels
    appear only while their place is spoken, then leave.
 
@@ -108,7 +112,7 @@ come from their own sources, under their own licences:
    The driver waits for `window.__ready`, then calls `window.__render(t)`
    for each frame at 30 fps and saves PNG frames.
 2. Render a few spot frames first and eyeball them (framing, fill shape,
-   character position) before committing to the full render.
+   element placement) before committing to the full render.
 
 ## 7. Captions
 
@@ -133,7 +137,7 @@ come from their own sources, under their own licences:
    synthesized tones. Prefer CC0; if you use Meta Oculus Audio Pack sounds
    (CC BY 4.0), put the attribution in the video description.
 2. Cue every sound to a visible event: a fill landing, a counter ticking, a
-   route arriving, a character reacting. Layer several quiet sounds per beat
+   route arriving, an element popping in. Layer several quiet sounds per beat
    rather than one loud one.
 3. Mix with FFmpeg `amix` using `normalize=0` (the default normalization
    progressively attenuates earlier inputs and makes the voice ramp).
@@ -176,7 +180,7 @@ come from their own sources, under their own licences:
    for overlaps.
 7. **Audio:** integrated loudness ≈ −14 LUFS, true peak ≤ −1 dBTP, no silence
    gaps over ~0.8 s, even voice level from first line to last.
-8. **Phone-size preview:** view the master at phone size; text and character
+8. **Phone-size preview:** view the master at phone size; text and elements
    must stay large and readable.
 
 ## 11. Publish pack

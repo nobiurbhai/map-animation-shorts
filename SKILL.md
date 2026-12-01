@@ -32,14 +32,14 @@
 - Use a clean flag fill only — never trace the border with racing or jittery dashed lines.
 - Give secondary countries only a muted white fill at 0.16 plus a pin.
 - Place counters and labels beside a filled area, never on top of it.
-- Put a big-headed chibi cartoon character in every video, drawn large at the spoken place, standing beside a flag fill (over the sea or adjacent land), never directly on the flag.
-- Move the cartoon with the route line and the speech so it travels to each spoken place and acts there; never park it as a static sticker.
+- Add topic element icons (emoji-type elements for the spoken object — a volcano, a ship, a house) only when the narration needs them: each element appears big and clear exactly on its spoken word, stays 2–3 seconds, then leaves; never keep elements on screen constantly.
+- Spread elements out across the frame with no clutter; show one element moment at a time beside the spoken place, never covering a flag fill.
 - Keep every vehicle, route, and moving subject moving for the whole beat it belongs to.
 - Show only one text element on screen at a time; show a place label only while its name is spoken (2–3 seconds), then remove it.
 - Place captions low on the frame, timed word by word to word timestamps, so a caption never appears before or after its speech.
 - Use clean white text with no box behind it and no glow; use no glow on the map.
 - Keep caption text apostrophe-free for FFmpeg drawtext rendering, add `expansion=none`, and shave one frame off the end of each chained caption window (the `between()` test is inclusive).
-- Add simple topic icons on the map when they make an event visible, with clear motion.
+- Give every element clear motion (pop in on its word, gentle float, fade out) and keep route markers travelling while a route beat plays.
 - Make every spoken event visibly happen on the map at the moment it is spoken.
 - Plan a big scene change about every 4 seconds and check the middle of the video for a dead stretch.
 
@@ -62,9 +62,9 @@
 ## Prove sync before delivery
 
 - Build a cue list from word timestamps before the final render: one entry per spoken place, country, number, and event.
-- Extract the frame at the exact spoken-word timestamp for every cue and verify the fill, label, cartoon arrival, camera framing, and counter on that exact frame — never on a nearby frame.
+- Extract the frame at the exact spoken-word timestamp for every cue and verify the fill, label, element arrival, camera framing, and counter on that exact frame — never on a nearby frame.
 - Record each cue's frame offset; any cue landing more than one frame from its spoken word fails and needs a fix and recheck.
-- Check consecutive frames across every beat: cartoon, vehicle, route, and camera positions must keep changing.
+- Check consecutive frames across every beat: element, vehicle, route-marker, and camera positions must keep changing.
 - Audit the first 12 seconds separately: region fill, drone zoom, passing clouds, first flag fill, and place changes must all land while the opening narration plays.
 - Probe frames across the whole timeline about every 0.75 seconds and flag any frame where more than 8% of sampled border pixels match the scene background colour.
 - Treat spot-frame checks as insufficient proof of full-bleed framing or sync.

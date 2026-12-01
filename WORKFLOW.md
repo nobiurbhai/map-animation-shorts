@@ -146,19 +146,25 @@ come from their own sources, under their own licences:
 
 ## 9. Assembly
 
-1. Encode the frames to video, burn in the caption filter, and mux the mixed
-   audio:
+1. Assemble with `src/assemble.py` — it encodes the frames to 1080×1920
+   video, burns in the caption filter, mixes narration and SFX with
+   `amix normalize=0`, and masters the audio to about −14 LUFS:
 
    ```bash
-   ffmpeg -framerate 30 -i frames/%05d.png -i narration.wav -i sfx-mix.wav \
-     -filter_complex_script captions.ffilter -c:v libx264 -pix_fmt yuv420p \
-     -c:a aac -shortest final.mp4
+   python3 src/assemble.py --frames frames/ --lines-dir lines/ \
+     --sfx sfx-mix.wav --captions captions.ffilter --out final.mp4
    ```
 
-   (Adapt the filter graph to your mix; the caption generator prints the
-   exact `drawtext` chain to insert.)
+   With `--lines-dir`, each narration line is loudness-normalized before
+   joining (section 2); generate your word timings from the joined file
+   (`--keep-joined`) so cue times match. With `--narration`, pass an
+   already-joined WAV instead.
 2. Export a high-quality 1080×1920 master. A light encode is only a chat
    preview, never the final file.
+
+A complete worked example of the data this workflow consumes — script,
+camera keys, word-timed cues, counters, and elements — is in
+`examples/coober-pedy/`.
 
 ## 10. QA — all of it, every time
 

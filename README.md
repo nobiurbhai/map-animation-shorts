@@ -35,9 +35,14 @@ topic to finished Short. In short:
    `python3 src/render_driver.py --scene-url http://localhost:8931/scene.html --duration 50 --out frames/`
 4. Generate captions from your word timings:
    `python3 src/make_captions.py --words words.json --out captions.ffilter`
-5. Assemble frames, narration, captions, and sound effects with FFmpeg, then
-   run the QA probe:
+5. Assemble frames, narration, captions, and sound effects, then run the
+   QA probe:
+   `python3 src/assemble.py --frames frames/ --lines-dir lines/ --sfx sfx-mix.wav --captions captions.ffilter --out final.mp4`
    `python3 src/border_probe.py --video final.mp4`
+
+A complete worked example lives in
+[`examples/coober-pedy/`](examples/coober-pedy/) — script, scene config with
+camera keys and word-timed cues, and its own credits.
 
 ## Repository contents
 
@@ -51,8 +56,13 @@ topic to finished Short. In short:
 - `src/render_driver.py` — renders scene frames with Playwright/Chromium.
 - `src/make_captions.py` — builds the word-by-word caption filter
   (apostrophe-free, frame-shaved windows).
+- `src/assemble.py` — final assembly: frames + narration + captions + SFX
+  to a 1080×1920 MP4 at about −14 LUFS (per-line loudness normalization,
+  `amix normalize=0`).
 - `src/border_probe.py` — full-timeline QA probe for empty frame edges.
 - `examples/scene-config.example.json` — example scene/camera/cue data shape.
+- `examples/coober-pedy/` — a complete sample episode: script, scene
+  config, and credits.
 
 ## Requirements
 

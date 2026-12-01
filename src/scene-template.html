@@ -19,7 +19,10 @@
                   stripes/fields; add your own per country
     CFG.route     {points: [[lon,lat],...], t0, t1} route line timing
     CFG.labels    [{text, lon, lat, t0, t1}] spoken-window labels
-    CFG.hero      character keyframes [time, lon, lat, pose]
+    CFG.elements  [{icon, lon, lat, t0, t1}] topic element icons shown only
+                  at their spoken beats (2-3 s each), then gone
+    CFG.counters  [{label, from, to, t0, t1, lon, lat}] rolling counters
+                  drawn beside the spoken place while their number is spoken
     CFG.words     optional in-scene captions [{w, s, e, line}] from your
                   word-timing pass; leave empty if captions are burned in
                   later with make_captions.py
@@ -52,9 +55,12 @@ const CFG = {
   labels: [
     // TODO: {text: "Place", lon: 12, lat: 47, t0: 5, t1: 8}
   ],
-  hero: [
-    // TODO: [time, lon, lat, "stand"|"wave"|"shock"]
-    [0, 10, 44, "stand"]
+  elements: [
+    // TODO: {icon: "🌋", lon: 12, lat: 47, t0: 5, t1: 7.5} — one element per
+    // spoken beat, big and clear, spread out, never on screen constantly
+  ],
+  counters: [
+    // TODO: {label: "KM", from: 0, to: 846, t0: 8, t1: 12, lon: 14, lat: 46}
   ],
   words: [],
   title: null
@@ -153,30 +159,49 @@ function drawRoute(t){
     if(remain>=d){ ctx.lineTo(pts[i][0],pts[i][1]); remain-=d; }
     else { const f=remain/d; ctx.lineTo(lerp(pts[i-1][0],pts[i][0],f),lerp(pts[i-1][1],pts[i][1],f)); remain=0; } }
   ctx.stroke(); ctx.restore();
+  // Route markers keep travelling along the drawn part of the route.
+  const drawn=total*p;
+  ctx.save(); ctx.fillStyle='#ffffff';
+  for(let m=0;m<3;m++){
+    let d=((t*140+m*220)%Math.max(1,drawn+220)); if(d>drawn) continue;
+    let acc=0;
+    for(let i=1;i<pts.length;i++){ const sd=segs[i-1];
+      if(acc+sd>=d){ const f=sd?((d-acc)/sd):0;
+        ctx.beginPath(); ctx.arc(lerp(pts[i-1][0],pts[i][0],f),lerp(pts[i-1][1],pts[i][1],f),9,0,7); ctx.fill(); break; }
+      acc+=sd; }
+  }
+  ctx.restore();
 }
-function heroAt(t){
-  const Hk=CFG.hero; if(!Hk.length) return null;
-  let i=0; while(i<Hk.length-2&&t>=Hk[i+1][0]) i++;
-  const a=Hk[i], b=Hk[i+1]||Hk[i];
-  const p=EASE_IO(clamp((t-a[0])/Math.max(0.1,b[0]-a[0])));
-  return [lerp(a[1],b[1],p), lerp(a[2],b[2],p), p<0.5?a[3]:b[3]];
+function drawElements(t){
+  // Topic element icons: each appears big and clear exactly on its spoken
+  // beat, stays 2-3 s, then leaves. Never on screen constantly, never
+  // covering a flag fill, spread out so nothing crowds.
+  for(const E of (CFG.elements||[])){
+    if(t<E.t0||t>E.t1) continue;
+    const [x,y]=px(E.lon,E.lat);
+    const q=EASE_POP(clamp((t-E.t0)/0.25));
+    const fade=Math.min(clamp((t-E.t0)/0.12),clamp((E.t1-t)/0.3));
+    const bob=Math.sin(t*2.4+E.t0)*6;
+    ctx.save(); ctx.translate(x,y+bob); ctx.scale(q,q); ctx.globalAlpha=fade;
+    ctx.font='150px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(E.icon,0,0); ctx.restore();
+  }
 }
-function drawHero(t){
-  const h=heroAt(t); if(!h) return;
-  const [x,y]=px(h[0],h[1]); const s=3.3, bob=Math.sin(t*6)*3;
-  // Simple code-drawn character placeholder: replace with your own artwork.
-  // Keep it large, beside (never on top of) the spoken country's flag fill.
-  ctx.save(); ctx.translate(x,y+bob); ctx.scale(s,s);
-  ctx.fillStyle='#ffd23f'; ctx.fillRect(-14,-34,28,34);            // body
-  ctx.fillStyle='#ffe0bd'; ctx.beginPath(); ctx.arc(0,-52,20,0,7); ctx.fill(); // head
-  ctx.fillStyle='#e8322d'; ctx.beginPath(); ctx.arc(0,-58,20,Math.PI,0); ctx.fill(); // cap
-  ctx.fillStyle='#222222'; ctx.beginPath(); ctx.arc(-7,-52,2.4,0,7); ctx.arc(7,-52,2.4,0,7); ctx.fill();
-  ctx.strokeStyle='#222222'; ctx.lineWidth=2.4; ctx.beginPath();
-  if(h[2]==='shock'){ ctx.arc(0,-42,4,0,7); } else { ctx.arc(0,-46,7,0.2,Math.PI-0.2); } ctx.stroke();
-  ctx.strokeStyle='#ffd23f'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath();
-  if(h[2]==='wave'){ ctx.moveTo(12,-30); ctx.lineTo(26,-48+Math.sin(t*10)*3); }
-  else { ctx.moveTo(12,-30); ctx.lineTo(20,-14); }
-  ctx.stroke(); ctx.restore();
+function drawCounters(t){
+  // Rolling counters beside the spoken place, counting while the number is
+  // spoken, then leaving with their beat.
+  for(const C of (CFG.counters||[])){
+    if(t<C.t0||t>C.t1) continue;
+    const [x,y]=px(C.lon,C.lat);
+    const p=EASE_OUT(clamp((t-C.t0)/Math.max(0.1,C.t1-C.t0)));
+    const val=Math.round(lerp(C.from,C.to,p));
+    const fade=Math.min(clamp((t-C.t0)/0.12),clamp((C.t1-t)/0.3));
+    ctx.save(); ctx.translate(x,y); ctx.globalAlpha=fade;
+    ctx.font='800 64px Arial, sans-serif'; ctx.textAlign='center';
+    ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillText(val+' '+C.label,2,2);
+    ctx.fillStyle='#ffffff'; ctx.fillText(val+' '+C.label,0,0); ctx.restore();
+  }
 }
 function drawTitle(t){
   const T=CFG.title; if(!T||t<T.t0||t>T.t1) return;
@@ -206,8 +231,9 @@ window.__render=function(t){
   drawBase();
   for(const f of CFG.fills) countryFill(f.key,f.t,t,f.flag?CFG.flags[f.key]:null);
   drawRoute(t);
+  drawCounters(t);
+  drawElements(t);
   for(const L of CFG.labels) drawLabel(L,t);
-  drawHero(t);
   drawTitle(t);
   drawWords(t);
 };

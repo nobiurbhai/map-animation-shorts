@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<!--
+  scene-template.html — generic map-Short scene (author's own code, no libraries).
+
+  Made for Muse AI: Muse fills in the CFG block below per episode and renders
+  frames with render_driver.py, which waits for window.__ready and then calls
+  window.__render(t) once per frame.
+
+  What to replace per episode (all placeholders are marked TODO):
+    CFG.stitches  satellite base images YOU fetched (see stitch_tiles.py).
+                  Imagery is not bundled with this repo; fetch it from Esri
+                  World Imagery and credit it in your video description.
+    CFG.keys      camera keys [time, lon, lat, spanDegrees]
+    CFG.polys     boundary rings per country key, from Natural Earth or
+                  OpenStreetMap data you obtained yourself
+    CFG.fills     [{key, t, flag}] — country fill / flag fill cue times,
+                  keyed to the spoken word's start time
+    CFG.flags     flag painters: functions (x,y,w,h)=>... drawing simple
+                  stripes/fields; add your own per country
+    CFG.route     {points: [[lon,lat],...], t0, t1} route line timing
+    CFG.labels    [{text, lon, lat, t0, t1}] spoken-window labels
+    CFG.hero      character keyframes [time, lon, lat, pose]
+    CFG.words     optional in-scene captions [{w, s, e, line}] from your
+                  word-timing pass; leave empty if captions are burned in
+                  later with make_captions.py
+    CFG.title     {text, t0, t1} opening title (optional)
+-->
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#06182c}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script>
+const CFG = {
+  duration: 50,
+  stitches: [
+    // TODO: your stitched base images, e.g.
+    // {src: "data/world-z4.jpg", lon0: -180, lon1: 180, lat0: -85.0511, lat1: 85.0511},
+    // {src: "data/region-z6.jpg", lon0: 0, lon1: 40, lat0: 35, lat1: 60}
+  ],
+  keys: [
+    // TODO: [time, lon, lat, span] — one key per narration beat
+    [0, 10, 45, 60], [5, 12, 47, 30], [10, 18, 48, 25]
+  ],
+  polys: {
+    // TODO: "KEY": [[[lon,lat], ...ring...], ...holes...]
+  },
+  fills: [
+    // TODO: {key: "KEY", t: 5.0, flag: true}
+  ],
+  flags: {
+    // TODO: "KEY": (x,y,w,h)=>{ ... }  (see triH/triV helpers below)
+  },
+  route: {points: [], t0: 0, t1: 10},
+  labels: [
+    // TODO: {text: "Place", lon: 12, lat: 47, t0: 5, t1: 8}
+  ],
+  hero: [
+    // TODO: [time, lon, lat, "stand"|"wave"|"shock"]
+    [0, 10, 44, "stand"]
+  ],
+  words: [],
+  title: null
+};
+
+const W=1080,H=1920,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const M=d=>d*Math.PI/180, clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
+function bez(x1,y1,x2,y2){ return function(x){ x=clamp(x); let t=x; for(let i=0;i<6;i++){ const u=1-t; const cx=3*u*u*t*x1+3*u*t*t*x2+t*t*t; const dx=3*u*u*x1+6*u*t*(x2-x1)+3*t*t*(1-x2); if(Math.abs(dx)<1e-6) break; t=clamp(t-(cx-x)/dx);} const u=1-t; return 3*u*u*t*y1+3*u*t*t*y2+t*t*t; }; }
+const EASE_IO=bez(0.83,0,0.17,1), EASE_POP=bez(0.34,1.56,0.64,1), EASE_OUT=bez(0.22,1,0.36,1);
+const mercY=lat=>Math.log(Math.tan(Math.PI/4+M(lat)/2));
+let CAM={lon:0,lat:0,span:60};
+function camAt(t){
+  const K=CFG.keys; let i=0; while(i<K.length-2 && t>=K[i+1][0]) i++;
+  const a=K[i], b=K[i+1]||K[i];
+  const dur=Math.max(0.7,b[0]-a[0]); const p=EASE_IO(clamp((t-(b[0]-dur))/dur));
+  let lon=lerp(a[1],b[1],p), lat=lerp(a[2],b[2],p), span=Math.exp(lerp(Math.log(a[3]),Math.log(b[3]),p));
+  const holdT=Math.max(0,t-b[0]); span*=1-Math.min(0.05,0.007*holdT); // slow push-in during holds
+  lon+=Math.sin(t*0.35)*span*0.012*0.33; lat+=Math.cos(t*0.28)*span*0.012*0.25; // micro-drift (span x 0.012 budget)
+  CAM={lon,lat,span};
+}
+function px(lon,lat){const k=W/CAM.span; return [W/2+(lon-CAM.lon)*k, H/2-(mercY(lat)-mercY(CAM.lat))*180/Math.PI*k];}
+function featherImg(img){
+  const c=document.createElement('canvas'); c.width=img.width; c.height=img.height; const g=c.getContext('2d'); g.drawImage(img,0,0);
+  g.globalCompositeOperation='destination-in'; const m=90;
+  const gr=g.createLinearGradient(0,0,0,c.height); gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(m/c.height,'rgba(0,0,0,1)'); gr.addColorStop(1-m/c.height,'rgba(0,0,0,1)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gr; g.fillRect(0,0,c.width,c.height);
+  const gr2=g.createLinearGradient(0,0,c.width,0); gr2.addColorStop(0,'rgba(0,0,0,0)'); gr2.addColorStop(m/c.width,'rgba(0,0,0,1)'); gr2.addColorStop(1-m/c.width,'rgba(0,0,0,1)'); gr2.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gr2; g.fillRect(0,0,c.width,c.height);
+  return c;
+}
+async function init(){
+  const load=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
+  for(const st of CFG.stitches) st.img=await load(st.src);
+  CFG.stitches.forEach((st,i)=>{if(i>0)st.img=featherImg(st.img)});
+  window.__ready=true;
+}
+function drawBase(){
+  ctx.fillStyle='#0a2e3f'; ctx.fillRect(0,0,W,H); ctx.filter='saturate(1.28) contrast(1.09)';
+  const wpx=360*W/CAM.span;
+  for(const st of CFG.stitches){ if(!st.img) continue; const [x0,y1]=px(st.lon0,st.lat0), [x1,y0]=px(st.lon1,st.lat1);
+    if(y1<-50||y0>H+50) continue;
+    for(const off of [-wpx,0,wpx]){ if(x1+off<-50||x0+off>W+50) continue; ctx.drawImage(st.img,x0+off,y0,x1-x0,y1-y0); } }
+  ctx.filter='none';
+  const vg=ctx.createRadialGradient(W/2,H/2,H*0.28,W/2,H/2,H*0.78); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,0.24)'); ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+}
+function polyPath(rings,off){
+  ctx.beginPath();
+  for(const ring of rings){ ring.forEach((pt,i)=>{ const [x,y]=px(pt[0]+off,pt[1]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.closePath(); }
+}
+function polyOff(rings){ let cx=0; rings[0].forEach(pt=>cx+=pt[0]); cx/=rings[0].length; return Math.round((CAM.lon-cx)/360)*360; }
+function countryFill(key,t0,t,flagFn){
+  const rings=CFG.polys[key]; if(!rings||t<t0) return;
+  const ramp=clamp((t-t0)/0.18); if(ramp<=0) return;
+  const off=polyOff(rings);
+  ctx.save(); polyPath(rings,off); ctx.clip('evenodd');
+  if(flagFn){
+    let lo0=1e9,lo1=-1e9,la0=1e9,la1=-1e9;
+    rings[0].forEach(pt=>{lo0=Math.min(lo0,pt[0]);lo1=Math.max(lo1,pt[0]);la0=Math.min(la0,pt[1]);la1=Math.max(la1,pt[1]);});
+    const [x0,y1]=px(lo0+off,la0), [x1,y0]=px(lo1+off,la1);
+    ctx.globalAlpha=0.8*ramp; flagFn(x0,y0,x1-x0,y1-y0); // flag cover-fits the whole shape
+  } else {
+    ctx.globalAlpha=0.8*ramp; ctx.fillStyle='#d92b26'; ctx.fillRect(0,0,W,H);
+  }
+  ctx.restore();
+  ctx.save(); ctx.globalAlpha=0.8; ctx.strokeStyle='#ffffff'; ctx.lineWidth=3.5; // thin solid border only
+  polyPath(rings,off); ctx.stroke(); ctx.restore();
+}
+function triH(c1,c2,c3){ return (x,y,w,h)=>{ ctx.fillStyle=c1; ctx.fillRect(x,y,w,h/3); ctx.fillStyle=c2; ctx.fillRect(x,y+h/3,w,h/3); ctx.fillStyle=c3; ctx.fillRect(x,y+2*h/3,w,h/3); }; }
+function triV(c1,c2,c3){ return (x,y,w,h)=>{ ctx.fillStyle=c1; ctx.fillRect(x,y,w/3,h); ctx.fillStyle=c2; ctx.fillRect(x+w/3,y,w/3,h); ctx.fillStyle=c3; ctx.fillRect(x+2*w/3,y,w/3,h); }; }
+function pinDot(x,y,s){
+  ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+  ctx.fillStyle='#e8322d'; ctx.beginPath(); ctx.arc(0,-16,11,0,7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-7,-8); ctx.lineTo(7,-8); ctx.lineTo(0,4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.arc(0,-16,4.4,0,7); ctx.fill(); ctx.restore();
+}
+function drawLabel(L,t){
+  if(t<L.t0||t>L.t1) return;
+  const [x,y]=px(L.lon,L.lat);
+  const q=EASE_POP(clamp((t-L.t0)/0.22)); const fade=Math.min(clamp((t-L.t0)/0.1),clamp((L.t1-t)/0.25));
+  pinDot(x,y,q);
+  ctx.save(); ctx.translate(x,y-110); ctx.scale(q,q); ctx.globalAlpha=fade;
+  ctx.font='700 54px Arial, sans-serif'; ctx.textAlign='center';
+  ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillText(L.text,2,2);
+  ctx.fillStyle='#ffffff'; ctx.fillText(L.text,0,0); ctx.restore();
+}
+function drawRoute(t){
+  const R=CFG.route; if(!R.points||R.points.length<2||t<R.t0) return;
+  const p=EASE_IO(clamp((t-R.t0)/Math.max(0.1,R.t1-R.t0)));
+  const pts=R.points.map(pt=>px(pt[0],pt[1]));
+  let total=0; const segs=[];
+  for(let i=1;i<pts.length;i++){ const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); segs.push(d); total+=d; }
+  let remain=total*p;
+  ctx.save(); ctx.strokeStyle='#ffd60a'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath();
+  ctx.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length&&remain>0;i++){ const d=segs[i-1];
+    if(remain>=d){ ctx.lineTo(pts[i][0],pts[i][1]); remain-=d; }
+    else { const f=remain/d; ctx.lineTo(lerp(pts[i-1][0],pts[i][0],f),lerp(pts[i-1][1],pts[i][1],f)); remain=0; } }
+  ctx.stroke(); ctx.restore();
+}
+function heroAt(t){
+  const Hk=CFG.hero; if(!Hk.length) return null;
+  let i=0; while(i<Hk.length-2&&t>=Hk[i+1][0]) i++;
+  const a=Hk[i], b=Hk[i+1]||Hk[i];
+  const p=EASE_IO(clamp((t-a[0])/Math.max(0.1,b[0]-a[0])));
+  return [lerp(a[1],b[1],p), lerp(a[2],b[2],p), p<0.5?a[3]:b[3]];
+}
+function drawHero(t){
+  const h=heroAt(t); if(!h) return;
+  const [x,y]=px(h[0],h[1]); const s=3.3, bob=Math.sin(t*6)*3;
+  // Simple code-drawn character placeholder: replace with your own artwork.
+  // Keep it large, beside (never on top of) the spoken country's flag fill.
+  ctx.save(); ctx.translate(x,y+bob); ctx.scale(s,s);
+  ctx.fillStyle='#ffd23f'; ctx.fillRect(-14,-34,28,34);            // body
+  ctx.fillStyle='#ffe0bd'; ctx.beginPath(); ctx.arc(0,-52,20,0,7); ctx.fill(); // head
+  ctx.fillStyle='#e8322d'; ctx.beginPath(); ctx.arc(0,-58,20,Math.PI,0); ctx.fill(); // cap
+  ctx.fillStyle='#222222'; ctx.beginPath(); ctx.arc(-7,-52,2.4,0,7); ctx.arc(7,-52,2.4,0,7); ctx.fill();
+  ctx.strokeStyle='#222222'; ctx.lineWidth=2.4; ctx.beginPath();
+  if(h[2]==='shock'){ ctx.arc(0,-42,4,0,7); } else { ctx.arc(0,-46,7,0.2,Math.PI-0.2); } ctx.stroke();
+  ctx.strokeStyle='#ffd23f'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath();
+  if(h[2]==='wave'){ ctx.moveTo(12,-30); ctx.lineTo(26,-48+Math.sin(t*10)*3); }
+  else { ctx.moveTo(12,-30); ctx.lineTo(20,-14); }
+  ctx.stroke(); ctx.restore();
+}
+function drawTitle(t){
+  const T=CFG.title; if(!T||t<T.t0||t>T.t1) return;
+  const q=EASE_POP(clamp((t-T.t0)/0.3)); const fade=Math.min(clamp((t-T.t0)/0.15),clamp((T.t1-t)/0.3));
+  ctx.save(); ctx.translate(W/2,300); ctx.scale(q,q); ctx.globalAlpha=fade;
+  ctx.font='900 84px Arial, sans-serif'; ctx.textAlign='center';
+  ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillText(T.text,3,3);
+  ctx.fillStyle='#ffffff'; ctx.fillText(T.text,0,0); ctx.restore();
+}
+function drawWords(t){
+  const Wd=CFG.words; if(!Wd||!Wd.length) return;
+  let cur=-1; for(let i=0;i<Wd.length;i++){ if(t>=Wd[i].s) cur=i; else break; } if(cur<0) return;
+  const line=Wd[cur].line; const lw=Wd.filter(w=>w.line===line); const idx=lw.indexOf(Wd[cur]);
+  const g0=Math.floor(idx/4)*4; const grp=lw.slice(g0,g0+4);
+  ctx.font='700 46px Arial, sans-serif'; ctx.textAlign='left';
+  const widths=grp.map(w=>ctx.measureText(w.w).width*(w===Wd[cur]?1.34:1)+32);
+  const tot=widths.reduce((a,b)=>a+b,0);
+  let x=W/2-tot/2; const y=1660;
+  grp.forEach((w,i)=>{ const p=EASE_POP(clamp((t-w.s)/0.26)); if(p<=0){x+=widths[i];return;}
+    const isCur=(w===Wd[cur]); const sc=(0.66+0.34*p)*(isCur?1.13:1);
+    ctx.save(); ctx.globalAlpha=Math.min(1,p*1.4); ctx.translate(x+widths[i]/2,y+(1-p)*24); ctx.scale(sc,sc);
+    ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillText(w.w,-widths[i]/2+10,3);
+    ctx.fillStyle='#ffffff'; ctx.fillText(w.w,-widths[i]/2+8,0); ctx.restore(); x+=widths[i]; });
+}
+window.__render=function(t){
+  camAt(t);
+  drawBase();
+  for(const f of CFG.fills) countryFill(f.key,f.t,t,f.flag?CFG.flags[f.key]:null);
+  drawRoute(t);
+  for(const L of CFG.labels) drawLabel(L,t);
+  drawHero(t);
+  drawTitle(t);
+  drawWords(t);
+};
+init();
+</script>
+</body></html>

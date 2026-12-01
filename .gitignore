@@ -1,0 +1,11 @@
+# Downloaded assets and render outputs — never commit these.
+data/
+frames/
+spots/
+*.mp4
+*.mp3
+*.wav
+*.jpg
+*.png
+__pycache__/
+node_modules/
